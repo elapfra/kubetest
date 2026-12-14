@@ -169,7 +169,7 @@ def get_type(manifest: Dict[str, Any]) -> Union[object, None]:
     # create a map of the kubernetes client model locals where the key is the
     # lower cased name (so we don't have to mess with getting the capitalization
     # of components correct) and the value is the correctly cased name.
-    lookup = {k.lower(): k for k in models.__dict__.keys()}
+    lookup = {k.lower(): k for k in _model_names()}
 
     # if the version has a '/' (e.g. apps/v1, extensions/v1beta1), remove it.
 
@@ -192,8 +192,17 @@ def get_type(manifest: Dict[str, Any]) -> Union[object, None]:
         type_name = lookup.get(to_check.lower())
         if type_name is None:
             continue
-        return models.__dict__.get(type_name)
+        return getattr(models, type_name, None)
     return None
+
+
+def _model_names() -> List[str]:
+    """Get the names of all Kubernetes client models.
+
+    Since kubernetes client 37, models are loaded lazily and are not present in
+    the module ``__dict__`` until accessed, but they are listed in ``__all__``.
+    """
+    return getattr(models, "__all__", None) or list(models.__dict__.keys())
 
 
 def load_type(obj_type, path: str, *, renderer: Renderer = render):
@@ -276,9 +285,10 @@ def new_object(root_type, config):
             # a base type.
 
             # Check if the type is a list of some other type.
-            # This should match to something like: 'list[str]', where the
-            # element type (in this case 'str') will be isolated as a group.
-            list_match = re.match(r"^list\[(.*)\]$", t)
+            # This should match to something like: 'list[str]' (or 'List[str]'
+            # for kubernetes client >=37), where the element type (in this
+            # case 'str') will be isolated as a group.
+            list_match = re.match(r"^list\[(.*)\]$", t, re.IGNORECASE)
             if list_match is not None:
                 element_type = list_match.group(1)
                 list_value = [cast_value(i, element_type) for i in cfg_value]
@@ -287,10 +297,11 @@ def new_object(root_type, config):
 
             # Check if the type is a dict composed of other types.
             # This should match to something like: 'dict(str, str)' (legacy
-            # kubernetes client syntax) or 'dict[str, str]' (kubernetes
-            # client >=36), where the element types (in this case, both
-            # 'str') will be isolated as separate groups.
-            dict_match = re.match(r"^dict[(\[](.*), (.*)[)\]]$", t)
+            # kubernetes client syntax), 'dict[str, str]' (kubernetes
+            # client 36) or 'Dict[str, str]' (kubernetes client >=37), where
+            # the element types (in this case, both 'str') will be isolated as
+            # separate groups.
+            dict_match = re.match(r"^dict[(\[](.*), (.*)[)\]]$", t, re.IGNORECASE)
             if dict_match is not None:
                 key_type = dict_match.group(1)
                 val_type = dict_match.group(2)
@@ -331,6 +342,12 @@ def cast_value(value: Any, t: str) -> Any:
         AttributeError: The value is an invalid Kubernetes type.
     """
 
+    # Since kubernetes client 37, base64-encoded fields (e.g. Secret data) are
+    # typed as bytes. Manifests hold them as base64 strings, which the client
+    # accepts and serializes as-is, so pass them through unmodified.
+    if t == "bytes" and isinstance(value, str):
+        return value
+
     # The config value should be cast to a built-in type
     builtin_type = builtins.__dict__.get(t)
     if builtin_type == object:
@@ -339,7 +356,7 @@ def cast_value(value: Any, t: str) -> Any:
         return builtin_type(value)
 
     # The config value should be cast to a Kubernetes type
-    k_type = kubernetes.client.__dict__.get(t)
+    k_type = getattr(kubernetes.client, t, None)
     if k_type is not None:
         return new_object(k_type, value)
 

@@ -247,14 +247,16 @@ class MockResponse:
         self.status = status
         self.reason = reason
         self.data = json.dumps(data).encode() + b"\n"
+        # kubernetes client >=37 reads response headers via `.headers`
+        self.headers: Dict[str, str] = {}
 
     def getheader(self, name, default=None):
         """Returns a given response header."""
-        return default
+        return self.headers.get(name, default)
 
     def getheaders(self):
         """Returns a dictionary of the response headers."""
-        return {}
+        return self.headers
 
 
 @pytest.fixture
@@ -318,9 +320,10 @@ def expected_request_kwargs():
         "body": '{"metadata": {"name": "%s"}}' % n,
         "preload_content": ANY,
         "timeout": ANY,
+        # kubernetes client >=37 no longer sets an explicit Content-Type on
+        # JSON request bodies (JSON is the default for both client and server).
         "headers": {
             "Accept": "application/json",
             "User-Agent": ANY,
-            "Content-Type": "application/json",
         },
     }
