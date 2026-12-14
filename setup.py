@@ -29,12 +29,12 @@ setup(
     author_email=pkg["__author_email__"],
     license=pkg["__license__"],
     packages=find_packages(),
-    python_requires=">=3.10",
+    python_requires=">=3.11",
     package_data={
         "": ["LICENSE"],
     },
     install_requires=[
-        "kubernetes>=36, <37",
+        "kubernetes>=37, <38",
         "pyyaml>=5.4",
         "pytest<9",
     ],
@@ -46,7 +46,6 @@ setup(
         "Natural Language :: English",
         "Programming Language :: Python",
         "Programming Language :: Python :: 3",
-        "Programming Language :: Python :: 3.10",
         "Programming Language :: Python :: 3.11",
         "Programming Language :: Python :: 3.12",
         "Programming Language :: Python :: 3.13",
