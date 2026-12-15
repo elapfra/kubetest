@@ -26,7 +26,7 @@ def test_service(kube):
     endpoints = svc.get_endpoints()
     assert len(endpoints) == 1
 
-    resp = svc.proxy_http_get("test/get")
+    resp, _, _ = svc.proxy_http_get("test/get")
     assert len(resp) != 0
 
     d = ast.literal_eval(resp)

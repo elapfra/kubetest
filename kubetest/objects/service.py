@@ -5,6 +5,8 @@ from typing import List
 
 from kubernetes import client
 
+from kubetest.utils import raw_request
+
 from .api_object import ApiObject
 
 log = logging.getLogger("kubetest")
@@ -176,32 +178,34 @@ class Service(ApiObject):
         Args:
             method: The http request method e.g. 'GET', 'POST' etc.
             path: The URI path for the request.
-            kwargs: Keyword arguments for the proxy_http_get function.
+            kwargs: Keyword arguments for ``kubetest.utils.raw_request``.
 
         Returns:
-            The response data
+            The response data, status code and headers.
         """
         path_params = {
             "name": f"{self.name}:{self.obj.spec.ports[0].port}",
             "namespace": self.namespace,
             "path": path,
         }
-        return client.CoreV1Api(api_client=self.raw_api_client).api_client.call_api(
-            "/api/v1/namespaces/{namespace}/services/{name}/proxy/{path}",
+        resp = raw_request(
+            self.raw_api_client,
             method,
+            "/api/v1/namespaces/{namespace}/services/{name}/proxy/{path}",
             path_params=path_params,
             **kwargs,
         )
+        return resp.data.decode("utf-8", errors="replace"), resp.status, resp.headers
 
     def proxy_http_get(self, path: str, **kwargs) -> tuple:
         """Issue a GET request to proxy of a Service.
 
         Args:
             path: The URI path for the request.
-            kwargs: Keyword arguments for the proxy_http_get function.
+            kwargs: Keyword arguments for ``kubetest.utils.raw_request``.
 
         Returns:
-            The response data
+            The response data, status code and headers.
         """
         return self._proxy_http_request("GET", path, **kwargs)
 
@@ -210,9 +214,9 @@ class Service(ApiObject):
 
         Args:
             path: The URI path for the request.
-            kwargs: Keyword arguments for the proxy_http_post function.
+            kwargs: Keyword arguments for ``kubetest.utils.raw_request``.
 
         Returns:
-            The response data
+            The response data, status code and headers.
         """
         return self._proxy_http_request("POST", path, **kwargs)

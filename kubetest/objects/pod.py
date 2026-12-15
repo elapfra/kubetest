@@ -193,33 +193,21 @@ class Pod(ApiObject):
         Returns:
             The response data.
         """
-        c = client.CoreV1Api(api_client=self.raw_api_client)
-
         if query_params is None:
             query_params = {}
 
         path_params = {"name": self.name, "namespace": self.namespace}
-        header_params = {
-            "Accept": c.api_client.select_header_accept(["*/*"]),
-            "Content-Type": c.api_client.select_header_content_type(["*/*"]),
-        }
-        auth_settings = ["BearerToken"]
+        header_params = {"Accept": "*/*", "Content-Type": "application/json"}
 
         try:
             resp = response.Response.from_http_response(
-                c.api_client.call_api(
-                    "/api/v1/namespaces/{namespace}/pods/{name}/proxy/" + path,
+                utils.raw_request(
+                    self.raw_api_client,
                     "GET",
+                    "/api/v1/namespaces/{namespace}/pods/{name}/proxy/" + path,
                     path_params=path_params,
                     query_params=query_params,
                     header_params=header_params,
-                    body=None,
-                    post_params=[],
-                    files={},
-                    auth_settings=auth_settings,
-                    _preload_content=False,
-                    _request_timeout=None,
-                    collection_formats={},
                 )
             )
         except ApiException as e:
@@ -264,33 +252,22 @@ class Pod(ApiObject):
         Returns:
             The response data.
         """
-        c = client.CoreV1Api(api_client=self.raw_api_client)
-
         if query_params is None:
             query_params = {}
 
         path_params = {"name": self.name, "namespace": self.namespace}
-        header_params = {
-            "Accept": c.api_client.select_header_accept(["*/*"]),
-            "Content-Type": c.api_client.select_header_content_type(["*/*"]),
-        }
-        auth_settings = ["BearerToken"]
+        header_params = {"Accept": "*/*", "Content-Type": "application/json"}
 
         try:
             resp = response.Response.from_http_response(
-                c.api_client.call_api(
-                    "/api/v1/namespaces/{namespace}/pods/{name}/proxy/" + path,
+                utils.raw_request(
+                    self.raw_api_client,
                     "POST",
+                    "/api/v1/namespaces/{namespace}/pods/{name}/proxy/" + path,
                     path_params=path_params,
                     query_params=query_params,
                     header_params=header_params,
                     body=data,
-                    post_params=[],
-                    files={},
-                    auth_settings=auth_settings,
-                    _preload_content=False,
-                    _request_timeout=None,
-                    collection_formats={},
                 )
             )
         except ApiException as e:
