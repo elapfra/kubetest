@@ -3,14 +3,59 @@
 import logging
 import time
 import uuid
-from typing import Dict, Mapping, Union
+from typing import Any, Dict, Mapping, Union
 
+import urllib3
 from kubernetes import client
 from kubernetes.client.rest import ApiException
 
 from kubetest.condition import Condition
 
 log = logging.getLogger("kubetest")
+
+
+def raw_request(
+    api_client: client.ApiClient,
+    method: str,
+    resource_path: str,
+    path_params: Dict[str, str] = None,
+    query_params: Dict[str, str] = None,
+    header_params: Dict[str, str] = None,
+    body: Any = None,
+    _request_timeout=None,
+) -> urllib3.HTTPResponse:
+    """Issue an authenticated request to an arbitrary Kubernetes API path.
+
+    Args:
+        api_client: The API client to issue the request with.
+        method: The HTTP request method, e.g. 'GET'.
+        resource_path: The API path, with ``{placeholders}`` for the path params.
+        path_params: Values for the placeholders in the resource path.
+        query_params: Any query parameters for the request.
+        header_params: Any headers for the request.
+        body: The request body.
+        _request_timeout: The request timeout, or a (connect, read) tuple.
+
+    Returns:
+        The unread HTTP response.
+
+    Raises:
+        ApiException: The response status is not 2xx.
+    """
+    request = api_client.param_serialize(
+        method=method,
+        resource_path=resource_path,
+        path_params=path_params,
+        query_params=query_params,
+        header_params=header_params,
+        body=body,
+        auth_settings=["BearerToken"],
+    )
+    resp = api_client.call_api(*request, _request_timeout=_request_timeout)
+    if not 200 <= resp.status <= 299:
+        resp.read()
+        raise ApiException.from_response(http_resp=resp, body=None, data=None)
+    return resp.response
 
 
 def read_pod_log(

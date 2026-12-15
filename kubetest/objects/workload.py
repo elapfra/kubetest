@@ -9,7 +9,7 @@ from typing import List
 
 from kubernetes import client
 
-from kubetest.utils import selector_string
+from kubetest.utils import raw_request, selector_string
 
 from .api_object import ApiObject
 from .pod import Pod
@@ -95,10 +95,10 @@ class Workload(ApiObject):
         # Build minimal owner map (UID -> ownerReferences) for intermediate controllers
         def fetch_owner_map(api_client, namespace, plural, group, version):
             path = f"/apis/{group}/{version}/namespaces/{namespace}/{plural}"
-            resp = api_client.call_api(
-                path,
+            resp = raw_request(
+                api_client,
                 "GET",
-                _preload_content=False,
+                path,
                 header_params={
                     "Accept": "application/json;as=PartialObjectMetadataList;g=meta.k8s.io;v=v1"
                 },

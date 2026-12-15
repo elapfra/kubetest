@@ -9,6 +9,7 @@ only fake the HTTP transport underneath it.
 import io
 import json
 from unittest.mock import Mock
+from urllib.parse import parse_qsl
 
 import pytest
 import urllib3
@@ -35,13 +36,15 @@ class FakeCluster:
         self.routes[(method, path)] = (status, body, content_type)
 
     def __call__(self, method, url, fields=None, headers=None, **kwargs):
-        path = urllib3.util.parse_url(url).path
+        parsed = urllib3.util.parse_url(url)
+        path = parsed.path
         self.calls.append(
             {
                 "method": method,
                 "path": path,
-                "query": dict(fields or {}),
+                "query": dict(parse_qsl(parsed.query or "")),
                 "headers": headers or {},
+                "body": kwargs.get("body"),
             }
         )
 
@@ -206,6 +209,58 @@ def test_pod_http_proxy_post(cluster, api_client):
     assert resp.status == 201
     assert resp.json() == {"answer": 42}
     assert cluster.calls[0]["headers"]["authorization"] == f"Bearer {TOKEN}"
+    assert json.loads(cluster.calls[0]["body"]) == {"question": "?"}
+
+
+def test_pod_http_proxy_get_query_params(cluster, api_client):
+    cluster.add("GET", f"/api/v1/namespaces/{NAMESPACE}/pods/web-0/proxy/find", "ok")
+
+    new_pod(api_client).http_proxy_get("find", query_params={"q": "a b&c"})
+
+    assert cluster.calls[0]["query"] == {"q": "a b&c"}
+
+
+def new_service(api_client):
+    return objects.Service(
+        client.V1Service(
+            metadata=client.V1ObjectMeta(name="web", namespace=NAMESPACE),
+            spec=client.V1ServiceSpec(ports=[client.V1ServicePort(port=80)]),
+        ),
+        api_client,
+    )
+
+
+@pytest.mark.parametrize("method", ["GET", "POST"])
+def test_service_proxy_http(cluster, api_client, method):
+    cluster.add(
+        method,
+        f"/api/v1/namespaces/{NAMESPACE}/services/web%3A80/proxy/healthz",
+        "ok",
+        content_type="text/plain",
+    )
+    svc = new_service(api_client)
+
+    request = svc.proxy_http_get if method == "GET" else svc.proxy_http_post
+    data, status, headers = request("healthz")
+
+    assert (data, status) == ("ok", 200)
+    assert headers["content-type"] == "text/plain"
+    assert cluster.calls[0]["headers"]["authorization"] == f"Bearer {TOKEN}"
+
+
+def test_service_proxy_http_raises_on_error(cluster, api_client):
+    cluster.add(
+        "GET",
+        f"/api/v1/namespaces/{NAMESPACE}/services/web%3A80/proxy/missing",
+        "not here",
+        status=404,
+    )
+
+    with pytest.raises(client.ApiException) as exc:
+        new_service(api_client).proxy_http_get("missing")
+
+    assert exc.value.status == 404
+    assert exc.value.body == "not here"
 
 
 def test_pod_http_proxy_get_json_body_keeps_string_form(cluster, api_client):
@@ -236,7 +291,7 @@ def test_container_get_logs_returns_text(cluster, api_client):
 
     assert container.get_logs(tail_lines=5) == LOGS
     assert container.search_logs("line three")
-    assert cluster.calls[0]["query"]["tailLines"] == 5
+    assert cluster.calls[0]["query"]["tailLines"] == "5"
     assert cluster.calls[0]["query"]["container"] == "app"
 
 
